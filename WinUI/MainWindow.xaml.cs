@@ -310,15 +310,28 @@ public sealed partial class MainWindow : Window {
             var fields=new StackPanel{Spacing=8};
             var capture=ShortcutRow(fields,"快速录入",keys.Current.Capture);
             var journal=ShortcutRow(fields,"按日回看",keys.Current.Journal);
+            var startup=new ToggleSwitch{Header="开机自启动",OnContent="已开启",OffContent="已关闭",
+                IsOn=LoginStartup.Read()!=null,Margin=new Thickness(0,4,0,0)};
+            AutomationProperties.SetName(startup,"开机自启动");
+            fields.Children.Add(startup);
             var feedback=new TextBlock{TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed};
             fields.Children.Add(feedback);
-            var dialog=new ContentDialog{Title="全局快捷键",Content=fields,XamlRoot=Root.XamlRoot,PrimaryButtonText="保存",CloseButtonText="取消"};
+            var dialog=new ContentDialog{Title="设置",Content=fields,XamlRoot=Root.XamlRoot,PrimaryButtonText="保存",CloseButtonText="取消"};
             dialog.PrimaryButtonClick+=(_,args)=>{
-                try{keys.Apply(new ShortcutPair(capture(),journal()));UpdateMenuKeys();}
+                try{
+                    var previous=LoginStartup.Read();
+                    var desired=startup.IsOn?LoginStartup.Command:null;
+                    bool changed=!string.Equals(previous,desired,StringComparison.OrdinalIgnoreCase);
+                    if(changed)LoginStartup.Write(desired);
+                    try{keys.Apply(new ShortcutPair(capture(),journal()));}
+                    catch{if(changed)LoginStartup.Write(previous);throw;}
+                    UpdateMenuKeys();
+                }
                 catch(Exception ex){args.Cancel=true;feedback.Text=ex.Message;feedback.Visibility=Visibility.Visible;}
             };
             await dialog.ShowAsync();
-        }finally{dialogOpen=false;}
+        }catch(Exception ex){Notify("无法打开设置。"+ex.Message);}
+        finally{dialogOpen=false;}
     }
     void Quit(){
         if(dialogOpen || quitRequested || !CommitEntry())return;
