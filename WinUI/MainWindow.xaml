@@ -1,0 +1,46 @@
+<Window x:Class="Daybook.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="拾记">
+ <Border>
+  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#88F8FCFF"/><GradientStop Color="#60F5FAFF" Offset="1"/></LinearGradientBrush></Border.Background>
+  <Grid x:Name="Root" RequestedTheme="Light" KeyboardAcceleratorPlacementMode="Hidden">
+   <Grid.Resources>
+
+        <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#14627F75"/>
+        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#23627F75"/>
+        <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#30627F75"/>
+        <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#47675E"/>
+        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#38574D"/>
+        <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#38574D"/>
+
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}"><Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="10,6"/></Style>
+   </Grid.Resources>
+   <TextBox x:Name="Draft" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="记点什么…" Padding="29,30,108,30" BorderThickness="0" CornerRadius="0" UseSystemFocusVisuals="False" Background="#88F5FAFF" Foreground="#25303C" FontSize="14" VerticalContentAlignment="Center" TextChanged="DraftChanged" AutomationProperties.Name="便签正文">
+    <TextBox.Resources>
+     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#A8F5FAFF"/><SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#A0F5FAFF"/>
+     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/><SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+     <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#25303C"/><SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#53616A"/>
+    </TextBox.Resources>
+   </TextBox>
+   <ToggleButton x:Name="Kind" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" Padding="9,4" CornerRadius="7" BorderThickness="0" Background="Transparent" Foreground="#637476" FontSize="12" Click="KindClicked" ToolTipService.ToolTip="Tab 切换便签 / 待办" AutomationProperties.Name="待办模式">
+    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon x:Name="KindIcon" Glyph="&#xE70B;" FontSize="12"/><TextBlock x:Name="KindText" Text="便签"/></StackPanel>
+   </ToggleButton>
+   <Grid x:Name="Journal" Visibility="Collapsed" Padding="0,0,0,19" RowSpacing="15">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid ColumnSpacing="8" Margin="0,0,29,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Grid Background="Transparent" Padding="29,22,0,0" PointerPressed="StartDrag" PointerMoved="MoveDrag" PointerReleased="EndDrag" PointerCaptureLost="EndDrag"><StackPanel Spacing="2"><TextBlock x:Name="Dateline" FontSize="13" Foreground="#53616A"/><TextBlock x:Name="Heading" FontSize="24" FontWeight="SemiBold" Foreground="#25303C"/></StackPanel></Grid>
+     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,22,0,0">
+      <Button Style="{StaticResource Quiet}" Click="PreviousDay" AutomationProperties.Name="前一天" ToolTipService.ToolTip="前一天 · Alt+←"><FontIcon Glyph="&#xE76B;" FontSize="13"/></Button>
+      <Button Style="{StaticResource Quiet}" Click="GoToday" Content="今天"/>
+      <Button Style="{StaticResource Quiet}" Click="NextDay" AutomationProperties.Name="后一天" ToolTipService.ToolTip="后一天 · Alt+→"><FontIcon Glyph="&#xE76C;" FontSize="13"/></Button>
+      <ToggleButton x:Name="Pin" Click="TogglePin" AutomationProperties.Name="回看窗口置顶" ToolTipService.ToolTip="置顶" Margin="8,0,0,0" Width="32" Height="32" Padding="0" CornerRadius="7" BorderThickness="0" Background="Transparent" Foreground="#667375">
+
+       <FontIcon Glyph="&#xE718;" FontSize="12"/></ToggleButton>
+     </StackPanel></Grid>
+    <ScrollViewer x:Name="Archive" Margin="29,0" Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Entries"/></ScrollViewer>
+    <Grid Grid.Row="2" Margin="29,0" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <ToggleButton x:Name="TodoFilter" Click="FilterChanged" AutomationProperties.Name="只看待办" Content="只看待办" FontSize="12" Foreground="#536866" Background="Transparent" BorderThickness="0" CornerRadius="7" Padding="8,5"/>
+     <TextBlock Grid.Column="1" x:Name="Status" Foreground="#53616A" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+     <Button Grid.Column="2" HorizontalAlignment="Right" Style="{StaticResource Quiet}" Content="写一条" Click="SwitchMode"/></Grid>
+   </Grid>
+  </Grid>
+ </Border>
+</Window>
