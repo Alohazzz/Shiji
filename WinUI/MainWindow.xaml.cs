@@ -28,6 +28,16 @@ public sealed partial class MainWindow : Window {
     static readonly CultureInfo Chinese=CultureInfo.GetCultureInfo("zh-CN");
     static readonly string Folder=Path.Combine(Notes.Root,"便签");
     Config config;
+    static readonly string McpPreference = Path.Combine(Notes.Root, "mcp.enabled");
+    McpService mcp;
+
+    void StartMcp() => mcp ??= new McpService(Folder, ex =>
+        DispatcherQueue.TryEnqueue(() => Notify("MCP 服务异常。"+ex.Message)));
+
+    void StopMcp(){
+        mcp?.Dispose();
+        mcp=null;
+    }
     bool reading, dialogOpen, exiting, quitRequested;
     int pending;
     DateTime page=DateTime.Today;
@@ -54,6 +64,7 @@ public sealed partial class MainWindow : Window {
         DwmSetWindowAttribute(hwnd,DwmBorderColor,ref noBorder,sizeof(int));
         string warning="";
         try{config=Notes.Load()??new Config();}catch{config=new Config();warning="模型配置读取失败，便签将保存在本机。";}
+        try{cloud=YunxiaoSettings.Load();}catch{warning+="云效配置读取失败。";}
         keys=new Shortcuts(mode=>DispatcherQueue.TryEnqueue(()=>Open(mode)));
         string iconPath=Path.Combine(AppContext.BaseDirectory,"Assets","DayNote.ico");
         AppWindow.SetIcon(iconPath);
@@ -64,11 +75,11 @@ public sealed partial class MainWindow : Window {
         captureMenu=(Forms.ToolStripMenuItem)menu.Items.Add("快速录入",null,(_,_)=>Open(false));
         journalMenu=(Forms.ToolStripMenuItem)menu.Items.Add("按日回看",null,(_,_)=>Open(true));
         UpdateMenuKeys();
-        menu.Items.Add("设置",null,(_,_)=>DispatcherQueue.TryEnqueue(()=>{Open(true);if(reading && !quitRequested)Settings();}));
+        menu.Items.Add("设置",null,(_,_)=>DispatcherQueue.TryEnqueue(Settings));
         menu.Items.Add("退出",null,(_,_)=>DispatcherQueue.TryEnqueue(Quit));
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>Open(false);
         AppWindow.Closing+=(_,e)=>{if(!exiting){e.Cancel=true;FinishAndHide();}};
-        Closed+=(_,_)=>{keys.Dispose();tray.Dispose();trayIcon.Dispose();};
+        Closed+=(_,_)=>{StopMcp();keys.Dispose();tray.Dispose();trayIcon.Dispose();};
         Accelerator(VirtualKey.Escape,VirtualKeyModifiers.None,FinishAndHide);
         Root.PreviewKeyDown+=CaptureShortcut;
         Activated+=(_,e)=>{
@@ -77,6 +88,9 @@ public sealed partial class MainWindow : Window {
         };
         Accelerator(VirtualKey.Left,VirtualKeyModifiers.Menu,()=>{if(reading)Navigate(-1);});
         Accelerator(VirtualKey.Right,VirtualKeyModifiers.Menu,()=>{if(reading)Navigate(1);});
+        if(File.Exists(McpPreference)){
+            try{StartMcp();}catch(Exception ex){warning+="MCP 服务启动失败。"+ex.Message;}
+        }
         if((warning+keys.Warning).Length>0)Notify(warning+keys.Warning);
     }
     bool active;
@@ -236,9 +250,22 @@ public sealed partial class MainWindow : Window {
                 body.TextDecorations=done?Windows.UI.Text.TextDecorations.Strikethrough:Windows.UI.Text.TextDecorations.None;
             }
             Paint();
-            check.Click+=(_,_)=>{
+            var linked=CloudTodo.Read(path);
+            check.IsEnabled=linked?.Pending!=true && !syncing.Contains(path);
+            if(linked?.Pending==true){
+                var retry=new Button{Content=syncing.Contains(path)?"正在同步…":"重试云效同步",
+                    IsEnabled=!syncing.Contains(path),Style=(Style)Application.Current.Resources["SubtleButtonStyle"]};
+                retry.Click+=async (_,_)=>{retry.IsEnabled=false;await SyncTodo(path,linked);};
+                stack.Children.Add(retry);
+            }
+            check.Click+=async (_,_)=>{
                 try{
-                    if(check.IsChecked==true)Notes.Write(marker,"");else File.Delete(marker);
+                    if(linked!=null){
+                        bool done=check.IsChecked==true;
+                        check.IsChecked=File.Exists(marker);
+                        await ChangeCompletion(path,done,linked);
+                        check.IsChecked=File.Exists(marker);
+                    }else if(check.IsChecked==true)Notes.Write(marker,"");else File.Delete(marker);
                 }catch(Exception ex){check.IsChecked=File.Exists(marker);Notify("待办状态未保存。"+ex.Message);}
                 Paint();
             };
@@ -263,7 +290,15 @@ public sealed partial class MainWindow : Window {
         }
         DateTime now=DateTime.Now,date=now.Date;
         string path=Path.Combine(DayFolder(date),now.ToString("HH-mm-ss-fff")+"-"+Guid.NewGuid().ToString("N")+(Kind.IsChecked==true?".todo.md":".md"));
-        try{Notes.Write(path,raw);}
+        CloudTodo linked=null;
+        try{
+            if(IsTodo(path) && cloud!=null){
+                string title=raw.Trim().Split(new[]{'\r','\n'},2)[0];
+                linked=new CloudTodo{Target=cloud.Target,Description=raw,Subject=title[..Math.Min(120,title.Length)],Desired=cloud.Target.Initial};
+                linked.Save(path);
+            }
+            Notes.Write(path,raw);
+        }
         catch(Exception ex){
             Open(false);
             Notify("便签未写入，文字仍在录入框中。"+ex.Message);
@@ -271,6 +306,7 @@ public sealed partial class MainWindow : Window {
         }
         Draft.Text="";
         SetKind(false);
+        if(linked!=null)_=SyncTodo(path,linked);
         if(!string.IsNullOrWhiteSpace(config.Model) && !string.IsNullOrWhiteSpace(config.Endpoint))
             _=FormatEntry(config,path,raw,date);
         return true;
@@ -293,45 +329,83 @@ public sealed partial class MainWindow : Window {
         journalMenu.ShortcutKeyDisplayString=keys.Current.Journal.ToString();
     }
     static Func<Hotkey> ShortcutRow(StackPanel fields,string label,Hotkey current){
-        fields.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,5,0,0)});
-        var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8};
-        var mods=new ComboBox{Width=185,ItemsSource=Hotkey.ModifiersList.Select(m=>m.Text).ToArray(),
+        var row=new Grid{ColumnSpacing=8};
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        row.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+        row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center});
+        var mods=new ComboBox{Width=148,CornerRadius=new CornerRadius(7),ItemsSource=Hotkey.ModifiersList.Select(m=>m.Text).ToArray(),
             SelectedIndex=Array.FindIndex(Hotkey.ModifiersList,m=>m.Value==current.Modifiers)};
-        var key=new ComboBox{Width=85,ItemsSource=Hotkey.Keys.Select(Hotkey.KeyName).ToArray(),
+        var key=new ComboBox{Width=72,CornerRadius=new CornerRadius(7),ItemsSource=Hotkey.Keys.Select(Hotkey.KeyName).ToArray(),
             SelectedIndex=Array.IndexOf(Hotkey.Keys,current.Key)};
         AutomationProperties.SetName(mods,label+"组合键");AutomationProperties.SetName(key,label+"按键");
-        row.Children.Add(mods);row.Children.Add(key);fields.Children.Add(row);
+        Grid.SetColumn(mods,1);Grid.SetColumn(key,2);row.Children.Add(mods);row.Children.Add(key);fields.Children.Add(row);
         return ()=>new Hotkey(Hotkey.ModifiersList[mods.SelectedIndex].Value,Hotkey.Keys[key.SelectedIndex]);
     }
-    async void Settings(){
-        if(dialogOpen)return;
-        dialogOpen=true;
+    Window settingsWindow;
+    void Settings(){
+        if(quitRequested)return;
+        if(settingsWindow!=null){settingsWindow.Activate();return;}
         try{
-            var fields=new StackPanel{Spacing=8};
-            var capture=ShortcutRow(fields,"快速录入",keys.Current.Capture);
-            var journal=ShortcutRow(fields,"按日回看",keys.Current.Journal);
-            var startup=new ToggleSwitch{Header="开机自启动",OnContent="已开启",OffContent="已关闭",
-                IsOn=LoginStartup.Read()!=null,Margin=new Thickness(0,4,0,0)};
-            AutomationProperties.SetName(startup,"开机自启动");
-            fields.Children.Add(startup);
-            var feedback=new TextBlock{TextWrapping=TextWrapping.Wrap,Visibility=Visibility.Collapsed};
-            fields.Children.Add(feedback);
-            var dialog=new ContentDialog{Title="设置",Content=fields,XamlRoot=Root.XamlRoot,PrimaryButtonText="保存",CloseButtonText="取消"};
-            dialog.PrimaryButtonClick+=(_,args)=>{
+            var window=new SettingsWindow();
+            var lifetime=new System.Threading.CancellationTokenSource();
+            var capture=ShortcutRow(window.ShortcutFields,"快速录入",keys.Current.Capture);
+            var journal=ShortcutRow(window.ShortcutFields,"按日回看",keys.Current.Journal);
+            var startup=window.Startup;
+            startup.IsOn=LoginStartup.Read()!=null;
+            var enableMcp=window.EnableMcp;
+            enableMcp.IsOn=File.Exists(McpPreference);
+            var cloudPanel=new CloudSettingsPanel(cloud,window.SyncSwitch);
+            window.CloudHost.Content=cloudPanel;
+            var cancel=window.Cancel;
+            var save=window.Save;
+            var feedback=window.Feedback;
+            cancel.Click+=(_,_)=>window.Close();
+            window.Closed+=(_,_)=>{settingsWindow=null;lifetime.Cancel();cloudPanel.Dispose();lifetime.Dispose();};
+            save.Click+=async (_,_)=>{
+                var ct=lifetime.Token;
+                window.Form.IsEnabled=save.IsEnabled=false;
+                feedback.Text="";
                 try{
+                    var updatedCloud=await cloudPanel.Read(ct);
+                    ct.ThrowIfCancellationRequested();
                     var previous=LoginStartup.Read();
                     var desired=startup.IsOn?LoginStartup.Command:null;
                     bool changed=!string.Equals(previous,desired,StringComparison.OrdinalIgnoreCase);
-                    if(changed)LoginStartup.Write(desired);
-                    try{keys.Apply(new ShortcutPair(capture(),journal()));}
-                    catch{if(changed)LoginStartup.Write(previous);throw;}
+                    bool wasEnabled=File.Exists(McpPreference);
+                    bool wasRunning=mcp!=null;
+                    bool cloudChanged=!ReferenceEquals(cloud,updatedCloud);
+                    if(cloudChanged)YunxiaoSettings.Store(updatedCloud);
+                    try{
+                        if(enableMcp.IsOn){
+                            StartMcp();
+                            if(!wasEnabled)Notes.Write(McpPreference,"");
+                        }else if(wasEnabled)File.Delete(McpPreference);
+                        if(changed)LoginStartup.Write(desired);
+                        try{keys.Apply(new ShortcutPair(capture(),journal()));}
+                        catch{if(changed)LoginStartup.Write(previous);throw;}
+                    }catch{
+                        if(cloudChanged)YunxiaoSettings.Store(cloud);
+                        if(!wasRunning)StopMcp();
+                        if(wasEnabled && !File.Exists(McpPreference))Notes.Write(McpPreference,"");
+                        if(!wasEnabled && File.Exists(McpPreference))File.Delete(McpPreference);
+                        throw;
+                    }
+                    cloud=updatedCloud;
+                    if(!enableMcp.IsOn)StopMcp();
                     UpdateMenuKeys();
-                }
-                catch(Exception ex){args.Cancel=true;feedback.Text=ex.Message;feedback.Visibility=Visibility.Visible;}
+                    window.Close();
+                }catch(Exception ex){if(!ct.IsCancellationRequested)feedback.Text=ex.Message;}
+                finally{if(!ct.IsCancellationRequested)window.Form.IsEnabled=save.IsEnabled=true;}
             };
-            await dialog.ShowAsync();
+            var area=DisplayArea.GetFromWindowId(window.AppWindow.Id,DisplayAreaFallback.Primary).WorkArea;
+            double scale=GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window))/96.0;
+            int w=Math.Min(area.Width,(int)(640*scale)),h=Math.Min(area.Height,(int)(710*scale));
+            window.AppWindow.MoveAndResize(new RectInt32(area.X+(area.Width-w)/2,area.Y+(area.Height-h)/2,w,h));
+            window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"Assets","DayNote.ico"));
+            settingsWindow=window;
+            window.Activate();
         }catch(Exception ex){Notify("无法打开设置。"+ex.Message);}
-        finally{dialogOpen=false;}
     }
     void Quit(){
         if(dialogOpen || quitRequested || !CommitEntry())return;
@@ -341,6 +415,7 @@ public sealed partial class MainWindow : Window {
     }
     void ExitNow(){
         exiting=true;
+        StopMcp();
         tray.Visible=false;
         keys.Dispose();
         tray.Dispose();

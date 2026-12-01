@@ -1,0 +1,65 @@
+<Window x:Class="Daybook.SettingsWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="拾记设置">
+ <Grid x:Name="Surface" RequestedTheme="Light">
+  <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#EEF5F7"/><GradientStop Color="#F4F8F7" Offset=".55"/><GradientStop Color="#EAF2F0" Offset="1"/></LinearGradientBrush></Grid.Background>
+  <Grid.Resources>
+   <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#496F63"/>
+   <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#3F6257"/>
+   <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#345549"/>
+   <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#496F63"/>
+   <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="#3F6257"/>
+   <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="#345549"/>
+   <SolidColorBrush x:Key="AccentButtonBackground" Color="#496F63"/>
+   <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#3F6257"/>
+   <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#345549"/>
+   <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#496F63"/>
+   <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#3F6257"/>
+   <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#345549"/>
+   <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#588173"/>
+   <Style x:Key="Sheet" TargetType="Border"><Setter Property="Background" Value="#C9FFFFFF"/><Setter Property="BorderBrush" Value="#20567768"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="20,15"/></Style>
+   <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#253A36"/></Style>
+  </Grid.Resources>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid x:Name="DragRegion" Height="39" Background="Transparent" Padding="26,0,140,0">
+   <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+    <Image Source="ms-appx:///Assets/DayNote.ico" Width="16" Height="16"/>
+    <TextBlock Text="拾记" FontSize="12" Foreground="#536866"/>
+   </StackPanel>
+  </Grid>
+  <ScrollViewer x:Name="Form" x:FieldModifier="internal" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="28,4,28,4" Spacing="14">
+    <TextBlock Text="设置" FontSize="25" FontWeight="SemiBold" Foreground="#25303C" Margin="0,0,0,2"/>
+    <Border Style="{StaticResource Sheet}">
+     <StackPanel Spacing="13">
+      <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <Border Width="36" Height="36" CornerRadius="10" Background="#E5EFEB"><FontIcon Glyph="&#xE753;" FontSize="18" Foreground="#496F63"/></Border>
+       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="云效任务" Style="{StaticResource SectionTitle}"/><TextBlock Text="将新建待办同步到所选项目" FontSize="12" Foreground="#586A66" TextWrapping="Wrap"/></StackPanel>
+       <ToggleSwitch x:FieldModifier="internal" x:Name="SyncSwitch" Grid.Column="2" VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent="" AutomationProperties.Name="同步新建待办"/>
+      </Grid>
+      <ContentControl x:FieldModifier="internal" x:Name="CloudHost" HorizontalContentAlignment="Stretch"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Sheet}">
+     <StackPanel Spacing="12">
+      <TextBlock Text="快捷键" Style="{StaticResource SectionTitle}"/>
+      <StackPanel x:FieldModifier="internal" x:Name="ShortcutFields" Spacing="8"/>
+     </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Sheet}">
+     <StackPanel Spacing="8">
+      <TextBlock Text="通用" Style="{StaticResource SectionTitle}"/>
+      <Grid><TextBlock Text="开机自启动" VerticalAlignment="Center"/><ToggleSwitch x:FieldModifier="internal" x:Name="Startup" HorizontalAlignment="Right" MinWidth="0" OffContent="" OnContent="" AutomationProperties.Name="开机自启动"/></Grid>
+      <Border Height="1" Background="#19567768"/>
+      <Grid><TextBlock Text="本机 MCP 服务" VerticalAlignment="Center"/><ToggleSwitch x:FieldModifier="internal" x:Name="EnableMcp" HorizontalAlignment="Right" MinWidth="0" OffContent="" OnContent="" AutomationProperties.Name="本机 MCP 服务"/></Grid>
+     </StackPanel>
+    </Border>
+   </StackPanel>
+  </ScrollViewer>
+  <Grid Grid.Row="2" Padding="28,13,28,17" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <TextBlock x:FieldModifier="internal" x:Name="Feedback" TextWrapping="Wrap" FontSize="12" Foreground="#904833" VerticalAlignment="Center"/>
+   <Button Grid.Column="1" x:FieldModifier="internal" x:Name="Cancel" Content="取消" CornerRadius="8" MinWidth="70" Style="{StaticResource SubtleButtonStyle}"/>
+   <Button Grid.Column="2" x:FieldModifier="internal" x:Name="Save" Content="保存" CornerRadius="8" MinWidth="85" Style="{StaticResource AccentButtonStyle}"/>
+  </Grid>
+ </Grid>
+</Window>
